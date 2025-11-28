@@ -1,0 +1,6 @@
+tensorflow
+matplotlib
+numpy
+scikit-learn
+kaggle  # Optional, for downloading datasets from Kaggle
+Pillow  # Optional, for image manipulation if needed

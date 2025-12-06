@@ -9,18 +9,46 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_FILES['prescription_image'])
     $file_path = $upload_dir . basename($_FILES['prescription_image']['name']);
     
     if (move_uploaded_file($_FILES['prescription_image']['tmp_name'], $file_path)) {
-        $python = 'python'; // change if needed: full path to python.exe
-        $script = __DIR__ . DIRECTORY_SEPARATOR . 'predict.py';
-        $fileArg = escapeshellarg($file_path);
+        // First try to call the local FastAPI prediction server
+        $server_url = 'http://127.0.0.1:8000/predict';
+        $ch = curl_init();
+        $cfile = curl_file_create($file_path);
+        $data = array('file' => $cfile);
+        curl_setopt($ch, CURLOPT_URL, $server_url);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, $data);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 2);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 10);
+        $resp = curl_exec($ch);
+        $curl_err = curl_error($ch);
+        curl_close($ch);
 
-        $cmd = escapeshellcmd($python) . ' ' . escapeshellarg($script) . ' ' . $fileArg . ' 2>&1';
-        exec($cmd, $outputLines);
+        $decoded = null;
+        if ($resp !== false) {
+            $decoded = json_decode($resp, true);
+        }
 
-        $last = trim(end($outputLines));
-
-        if ($last === "GOOD") $response = "GOOD";
-        elseif ($last === "BAD") $response = "BAD";
-        else $response = "ERROR";
+        if (is_array($decoded) && isset($decoded['label'])) {
+            $lbl = strtoupper($decoded['label']);
+            if ($lbl === 'GOOD' || $lbl === 'BAD') {
+                $response = $lbl;
+            } else {
+                $response = 'ERROR';
+                $outputLines = array($resp);
+            }
+        } else {
+            // Fallback: if server not available, call the local script (legacy)
+            $python = 'python'; // change if needed: full path to python.exe
+            $script = __DIR__ . DIRECTORY_SEPARATOR . 'predict.py';
+            $fileArg = escapeshellarg($file_path);
+            $cmd = escapeshellcmd($python) . ' ' . escapeshellarg($script) . ' ' . $fileArg . ' 2>&1';
+            exec($cmd, $outputLines);
+            $last = trim(end($outputLines));
+            if ($last === "GOOD") $response = "GOOD";
+            elseif ($last === "BAD") $response = "BAD";
+            else $response = "ERROR";
+        }
     } else {
         $response = "UPLOAD_FAIL";
     }

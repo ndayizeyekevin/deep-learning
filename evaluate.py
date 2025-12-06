@@ -1,5 +1,7 @@
 import matplotlib.pyplot as plt
 import pickle
+import sys
+
 
 def plot_history(history):
     """
@@ -42,10 +44,43 @@ def plot_history(history):
     plt.show()
 
 if __name__ == "__main__":
-    # Example usage: Load history from a pickle file if saved
-    with open('history.pkl', 'rb') as f:
-        history = pickle.load(f)
-    plot_history(history)
+    # Accept optional history file path as first argument
+    hist_file = 'history_v2.pkl'
+    if len(sys.argv) > 1:
+        hist_file = sys.argv[1]
 
-    # For now, placeholder
+    try:
+        with open(hist_file, 'rb') as f:
+            history = pickle.load(f)
+    except FileNotFoundError:
+        print(f"History file not found: {hist_file}")
+        sys.exit(1)
+
+    # If history was saved from model.fit() as history.history (a dict), use it directly
+    if isinstance(history, dict):
+        hist_dict = history
+    else:
+        # Could be the Keras History object
+        hist_dict = getattr(history, 'history', {})
+
+    # Print final metrics if available
+    def final_metric(name):
+        vals = hist_dict.get(name, [])
+        return vals[-1] if len(vals) > 0 else None
+
+    train_acc = final_metric('accuracy')
+    val_acc = final_metric('val_accuracy')
+    train_loss = final_metric('loss')
+    val_loss = final_metric('val_loss')
+
+    if train_acc is not None:
+        print(f"Final Training Accuracy: {train_acc:.4f} ({train_acc*100:.2f}%)")
+    if val_acc is not None:
+        print(f"Final Validation Accuracy: {val_acc:.4f} ({val_acc*100:.2f}%)")
+    if train_loss is not None:
+        print(f"Final Training Loss: {train_loss:.4f}")
+    if val_loss is not None:
+        print(f"Final Validation Loss: {val_loss:.4f}")
+
+    plot_history(hist_dict)
     print("Run this script after training to plot history. Pass the history object or load from file.")

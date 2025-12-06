@@ -6,10 +6,11 @@ import numpy as np
 from tensorflow.keras.preprocessing import image
 from PIL import Image
 import sys
+import json
 
-def load_model(model_path="prescription_quality_model.h5"):
+def load_model(model_path="best_model_v2.h5"):
     """
-    Load the trained model.
+    Load the trained model (improved v2 with frozen base + dropout).
     """
     # Resolve model path relative to this script
     base_dir = os.path.dirname(__file__)
@@ -64,14 +65,24 @@ def predict_quality(model, img_path):
     prediction = model.predict(img_array)
     # Sigmoid single-output: probability for class index 1
     prob = float(prediction[0][0])
-    # NOTE: depending on how classes were indexed during training,
-    # you may need to invert this check. By default we assume
-    # prob > 0.5 indicates the positive class (usually 'good').
-    # Here we return BAD when probability <= 0.5 to be conservative.
-    if prob > 0.5:
-        return "GOOD"
+
+    # Load class mapping if present to interpret index -> label
+    base_dir = os.path.dirname(__file__)
+    mapping_path = os.path.join(base_dir, 'class_indices.json')
+    if os.path.exists(mapping_path):
+        try:
+            with open(mapping_path, 'r') as f:
+                class_indices = json.load(f)
+            inv_map = {int(v): k for k, v in class_indices.items()}
+        except Exception:
+            inv_map = {0: 'bad', 1: 'good'}
     else:
-        return "BAD"
+        inv_map = {0: 'bad', 1: 'good'}
+
+    # Use balanced threshold (0.55) - slightly conservative but not overly strict
+    pred_index = 1 if prob > 0.55 else 0
+    label = inv_map.get(pred_index, 'unknown').upper()
+    return label
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:

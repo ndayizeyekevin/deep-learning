@@ -6,3 +6,7 @@ kaggle  # Optional, for downloading datasets from Kaggle
 Pillow  # Optional, for image manipulation if needed
 fastapi
 uvicorn
+python-pptx>=0.6.21
+# plotting and image libs for embedding training plots
+matplotlib>=3.0
+Pillow>=8.0
